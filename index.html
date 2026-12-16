@@ -1,19 +1,451 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DDS Project End Date Calculator</title>
-  <style>
-    body { font: 1.125rem/1.5 system-ui, sans-serif; color: #173349; background: #f7fafb; }
-    main { max-width: 42rem; margin: 12vh auto; padding: 0 1.25rem; }
-    h1 { line-height: 1.15; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project End Date Calculator</title>
+<meta name="claude:search" content="A calculator that turns a number of study credits (EC) and a start date into an end date. Enter credits, a start date and hours per week, and optionally interruptions, either as a total in weeks and workdays or as dated periods, and Dutch public holidays as days off. It shows a large end date with the worked sum, a year calendar of week tiles grouped by VU teaching period (period 1 to 6, Christmas and summer break) with start and end marked, and a weekly overview table. Also known as an internship end date calculator or study load planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for students and internship coordinators: calm, exact
+   IDEA a printed academic year planner: one tile per week, red-letter holidays, the end date torn off large
+   PICTURE the live result in a mint field plus a full academic year of week tiles with start and end flagged
+   COLOUR white ground, black ink, mint field for the result, red #e5484d for public holidays, blue #2f6fed for make-up days
+   TYPE Space Grotesk 700 for title, end date and week numbers; Inter for everything else
+   LAYOUT laptop: inputs left, result right, year calendar full width in two half-years, table below; phone: title, result, inputs, calendar, table */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#f4f4f4);--soft:light-dark(#575757,#a9a9a9);--line:light-dark(#cdcdcd,#3e3e3e);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#10291b);--fink:light-dark(#000,#e3fbec);--edge:light-dark(#2c6446,#5fc48c);--cell:light-dark(#000,#ececec);--tint:light-dark(#ecfdf3,#0b1d13);--red:#e5484d;--redt:light-dark(#c4161c,#ff8a8f);--blue:#2f6fed}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2,h3,.big,.wn{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+button{font:inherit;font-size:15px;font-weight:500;min-height:44px;padding:0 16px;border:1px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{background:var(--tint)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
-  <main>
-    <h1>DDS Project End Date Calculator</h1>
-    <p>The calculator will be available here.</p>
-  </main>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;display:none;justify-content:space-between;gap:12px;padding:10px max(5vw,16px);background:var(--field);color:var(--fink);border-bottom:1px solid var(--edge);font-weight:600;font-size:15px}
+.bar span{white-space:nowrap}
+@media(max-width:860px){.bar.on{display:flex}}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 20px;padding-bottom:0}
+.top h1{font-size:clamp(32px,4.2vw,48px);font-weight:700;text-wrap:balance}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<div class="bar" id="bar" aria-hidden="true"><span id="barEnd"></span><span id="barDays"></span></div>
+<header class="band top wrap">
+  <h1>Project End Date Calculator</h1>
+  <div class="acts"><button type="button" id="copy">Copy summary</button><button type="button" id="reset">Reset</button></div>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
+form{border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:18px}
+.fld{display:grid;gap:6px}
+label{font-weight:600;font-size:15px}
+.inp{display:flex;align-items:center;border:1px solid var(--soft);border-radius:8px;background:var(--bg)}
+.inp:focus-within{outline:2px solid var(--ink);outline-offset:1px}
+.inp input{flex:1;font:inherit;font-size:16px;height:46px;padding:0 12px;border:0;background:transparent;color:var(--ink);outline:none;width:100%}
+.inp input::placeholder{color:var(--soft)}
+.inp i{font-style:normal;color:var(--soft);padding-right:12px;white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.hint{margin:0;color:var(--soft);font-size:14px}
+#norm{width:100%}
+.opt{border-top:1px solid var(--line)}
+.opt>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:10px;min-height:52px;font-weight:600;font-size:15px}
+.opt>summary::-webkit-details-marker{display:none}
+.opt>summary em{font-style:normal;font-weight:400;color:var(--soft);white-space:nowrap}
+.opt>summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg);justify-self:center;margin-top:-4px}
+.opt[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+.opt .body{display:grid;gap:10px;padding-bottom:6px}
+.sw{display:flex;gap:10px;align-items:center;font-weight:500;min-height:44px;cursor:pointer}
+.sw input,.hl input{width:20px;height:20px;accent-color:var(--edge);flex:none}
+.hl{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.hl label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;font-weight:400;font-size:15px;padding:6px 0;cursor:pointer}
+.hl small{grid-column:2;color:var(--soft);font-size:13px}
+.hl b{font-weight:600}
+.sample{margin:0;color:var(--soft);font-size:13px}
+.seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid var(--soft);border-radius:8px;overflow:hidden}
+.seg label{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;font-weight:500;cursor:pointer;text-align:center;padding:0 6px}
+.seg label+label{border-left:1px solid var(--soft)}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg label:has(input:checked){background:var(--ink);color:var(--bg)}
+.seg label:has(input:focus-visible){outline:2px solid var(--edge);outline-offset:-4px}
+.ir{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ir li{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.irh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}
+.irh button{font-size:14px;padding:0 12px;border-color:var(--line)}
+.ir .two label{display:grid;gap:4px;font-weight:500;font-size:14px;color:var(--soft)}
+.ir .inp input{padding:0 8px}
+.ic{margin:0;font-size:14px;color:var(--soft)}
+.ic.err{color:var(--redt);font-weight:500}
+#addInt{width:100%}
+</style>
+<main class="band wrap app">
+  <form id="f" novalidate>
+    <div class="fld"><label for="ec">Credits</label><div class="inp"><input id="ec" type="number" inputmode="decimal" min="0.5" max="600" step="0.5"><i>EC</i></div></div>
+    <div class="fld"><label for="start">Start date</label><div class="inp"><input id="start" type="date"></div><p class="hint" id="startHint" hidden></p></div>
+    <div class="fld"><label for="hpw">Hours per week</label><div class="inp"><input id="hpw" type="number" inputmode="decimal" min="1" max="80" step="0.5"><i>hours</i></div>
+      <p class="hint" id="hpwHint"></p>
+      <button type="button" id="norm">Use VU norm (42 hours)</button>
+    </div>
+    <div>
+      <details class="opt" id="dInt"><summary><span>Interruption</span><em id="intSum">None</em></summary>
+        <div class="body">
+          <div class="seg" role="radiogroup" aria-label="How to enter interruptions">
+            <label><input type="radio" name="im" value="total">Total</label>
+            <label><input type="radio" name="im" value="dated">Dated periods</label>
+          </div>
+          <div id="imTotal" class="body">
+            <div class="two">
+              <div class="inp"><input id="iw" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Interruption in weeks"><i>weeks</i></div>
+              <div class="inp"><input id="id" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Interruption in workdays"><i>workdays</i></div>
+            </div>
+            <p class="hint">Counted in workdays only, Monday to Friday: one week is five workdays. Weekends are never added. Shown as make-up days after the planned period.</p>
+          </div>
+          <div id="imDated" class="body" hidden>
+            <ol class="ir" id="intRows"></ol>
+            <button type="button" id="addInt">+ Add interruption</button>
+            <p class="hint">Only weekdays inside the project extend the end date. Weekends, and public holidays you already take off, are not counted.</p>
+          </div>
+        </div>
+      </details>
+      <details class="opt" id="dHol"><summary><span>Dutch public holidays</span><em id="holSum">Counted as workdays</em></summary>
+        <div class="body">
+          <label class="sw"><input type="checkbox" id="holMode">Take common public holidays off</label>
+          <p class="hint">Off by default: the VU model counts a week with a public holiday as a full week. Tick a single day to change only that day.</p>
+          <ul class="hl" id="holList"></ul>
+        </div>
+      </details>
+    </div>
+    <p class="sample">Opens with example values. Your entries are kept in this browser.</p>
+  </form>
+
+<style>
+.res{background:var(--field);color:var(--fink);border:1px solid var(--edge);border-radius:12px;padding:clamp(20px,3vw,32px);display:grid;gap:18px;align-content:start}
+.res .k{margin:0;font-weight:600;font-size:17px}
+.big{font-size:clamp(44px,7vw,84px);font-weight:700;white-space:nowrap}
+.sum{width:100%;border-collapse:collapse;font-size:15px}
+.sum td{padding:7px 0;border-top:1px solid color-mix(in srgb,var(--edge) 45%,transparent);vertical-align:top}
+.sum td:nth-child(2){color:color-mix(in srgb,var(--fink) 72%,transparent);padding:7px 12px}
+.sum td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sum tr.tot td{border-top:2px solid var(--edge);font-weight:600}
+.note{margin:0;font-size:15px}
+.msg{margin:0;font-size:20px;font-weight:600}
+@media(max-width:520px){.sum td:nth-child(2){display:none}}
+</style>
+  <section class="res" id="res" aria-live="polite">
+    <div><p class="k" id="endDay"></p><p class="big" id="endBig"></p></div>
+    <table class="sum"><tbody id="sum"></tbody></table>
+    <p class="note" id="note" hidden></p>
+  </section>
+</main>
+
+<style>
+.cal{display:grid;gap:22px;padding-top:0}
+.cal h2,.tbl h2{font-size:28px;font-weight:700}
+.cal h3{font-size:20px;font-weight:700;margin-bottom:14px}
+.leg{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0;padding:0;list-style:none;font-size:14px}
+.leg li{display:flex;align-items:center;gap:8px}
+.sws{display:inline-block;width:22px;height:12px;border-radius:3px;flex:none}
+.sws.w{background:var(--cell)}
+.sws.x{background:var(--blue)}
+.sws.h{background:var(--red)}
+.sws.hw{background:repeating-linear-gradient(135deg,var(--red) 0 3px,var(--cell) 3px 6px)}
+.sws.p{background:linear-gradient(to right,var(--cell) 50%,var(--line) 50%)}
+.sws.nt{background:repeating-linear-gradient(45deg,var(--soft) 0 3px,transparent 3px 7px);border:1px solid var(--line)}
+.sws.f{width:auto;height:auto;font-size:13px;font-weight:600;line-height:1;padding:4px 7px;border-radius:999px;background:var(--mint);color:#000;border:1px solid var(--edge)}
+#years{display:grid;gap:36px}
+.yr{display:grid;gap:20px}
+.sem{display:grid;gap:14px}
+.sem+.sem{border-top:1px solid var(--line);padding-top:18px}
+.sem h4{margin:0;font-size:15px;font-weight:600;color:var(--soft)}
+.pr{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center}
+.pl{display:flex;flex-direction:column;line-height:1.25}
+.pl b{font-weight:600;font-size:15px}
+.pl small{font-size:13px;color:var(--soft)}
+.tl{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:14px 6px}
+@media(max-width:760px){.pr{grid-template-columns:minmax(0,1fr);gap:8px}.tl{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.t{position:relative;border:1px solid var(--line);border-radius:8px;padding:7px 8px 8px;display:grid;grid-template-rows:auto 1fr auto;gap:2px;min-height:62px;background:var(--bg);color:var(--ink)}
+.wn{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.t .wd{font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden}
+.t.in{background:var(--cell);border-color:var(--cell);color:var(--bg)}
+.t.in .wd{color:color-mix(in srgb,var(--bg) 72%,transparent)}
+.t.mk{background:var(--blue);border-color:var(--blue);color:#fff}
+.t.mk .wd{color:#e3ebff}
+.t.nt{background-image:repeating-linear-gradient(45deg,color-mix(in srgb,currentColor 18%,transparent) 0 4px,transparent 4px 10px)}
+.t.nt .wd{color:inherit;font-weight:600;white-space:normal;line-height:1.1}
+.t.st,.t.en{outline:3px solid var(--edge);outline-offset:2px}
+.t .fl{position:absolute;top:-12px;right:6px;font-size:13px;font-weight:600;line-height:1;padding:4px 7px;border-radius:999px;background:var(--mint);color:#000;border:1px solid var(--edge);white-space:nowrap}
+.sg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;height:8px;align-self:end}
+.s{border-radius:2px;background:color-mix(in srgb,currentColor 16%,transparent)}
+.s.w{background:currentColor}
+.s.p{background:linear-gradient(to right,currentColor var(--f),color-mix(in srgb,currentColor 16%,transparent) var(--f))}
+.s.x,.s.i{background:var(--blue)}
+.t.mk .s.x,.t.mk .s.i{background:#fff}
+.s.h,.s.o.hd{background:var(--red)}
+.s.w.hd,.s.p.hd,.s.x.hd{background:repeating-linear-gradient(135deg,var(--red) 0 3px,currentColor 3px 6px)}
+@media(max-width:600px){.t{min-height:54px;padding:6px}.t .wd{font-size:13px}.t:not(.nt) .wd{display:none}.t.nt .wd{white-space:normal;line-height:1.1}.t .fl{right:2px;padding:3px 5px}}
+</style>
+<section class="band wrap cal">
+  <h2>Year calendar</h2>
+  <ul class="leg" id="leg"></ul>
+  <div id="years"></div>
+</section>
+
+<style>
+.tbl{display:grid;gap:14px;padding-top:0}
+.tbl summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;min-height:44px}
+.tbl summary::-webkit-details-marker{display:none}
+.tbl summary::after{content:'';width:9px;height:9px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg);margin-top:-5px}
+.tbl details[open] summary::after{transform:rotate(-135deg);margin-top:5px}
+table.wk{width:100%;border-collapse:collapse;font-size:15px}
+.wk th{text-align:left;font-weight:600;font-size:14px;color:var(--soft);padding:8px 10px;border-bottom:1px solid var(--ink)}
+.wk td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.wk .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk td.dt{white-space:nowrap}
+.wk tr.xr td{background:color-mix(in srgb,var(--blue) 12%,var(--bg))}
+.foot{color:var(--soft);font-size:14px;max-width:70ch;margin:0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:10px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--soft);text-align:left}.stack td:empty{display:none}.stack td[data-l=Dates],.stack td[data-l=Notes]{grid-column:1/-1}.wk td.dt{white-space:normal}}
+</style>
+<section class="band wrap tbl">
+  <details id="wkd" open><summary><h2>Weekly overview</h2></summary>
+  <div class="scroll"><table class="wk stack"><thead><tr><th>Week</th><th class="n">Calendar week</th><th>Period</th><th>Dates</th><th class="n">Workdays</th><th class="n">Hours</th><th class="n">Total EC</th><th>Notes</th></tr></thead><tbody id="wk"></tbody></table></div></details>
+  <p class="foot">1 EC is 28 study hours (Dutch Higher Education Act, article 7.4). VU norm: 60 EC over 40 teaching weeks, so 42 hours or 1.5 EC per week. Workdays are Monday to Friday; a part day at the end counts as a whole workday on the calendar. An interruption entered as a total has no date, so it is shown as make-up days after the planned period; dated interruptions appear in the weeks where they happen. Periods, breaks and the no-teaching week follow the VU academic calendar 2025–2026 to 2029–2030; later years use the same pattern as an estimate. They are shown only and do not change the calculation.</p>
+</section>
+
+<script>
+{
+/*calc*/
+const DAY=864e5;
+const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MO=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const parse=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');if(!m)return null;const d=new Date(+m[1],m[2]-1,+m[3]);return isNaN(d)||d.getDate()!==+m[3]?null:d};
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),x=h+l-7*m+114;return new Date(y,Math.floor(x/31)-1,x%31+1)}
+function holidays(y){
+  const e=easter(y);let kd=new Date(y,3,27);if(kd.getDay()===0)kd=new Date(y,3,26);const lus=y%5===0;
+  return [
+    {d:new Date(y,0,1),n:"New Year's Day",c:true},
+    {d:add(e,-2),n:'Good Friday',c:false,t:'A day off in some sectors only'},
+    {d:add(e,1),n:'Easter Monday',c:true},
+    {d:kd,n:"King's Day",c:true},
+    {d:new Date(y,4,5),n:'Liberation Day',c:lus,t:lus?'Lustrum year: a day off in most sectors':'A day off in most sectors only every five years'},
+    {d:add(e,39),n:'Ascension Day',c:true},
+    {d:add(e,50),n:'Whit Monday',c:true},
+    {d:new Date(y,11,25),n:'Christmas Day',c:true},
+    {d:new Date(y,11,26),n:'Boxing Day',c:true}
+  ].filter(h=>h.d.getDay()%6!==0).map(h=>({...h,k:ymd(h.d)}));
+}
+function holMap(y0,y1){const m={};for(let y=y0;y<=y1;y++)holidays(y).forEach(h=>m[h.k]=h);return m}
+function isoWeek(d){const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+3-(d.getDay()+6)%7),w1=new Date(t.getFullYear(),0,4);return 1+Math.round(((t-w1)/DAY-3+(w1.getDay()+6)%7)/7)}
+const SEG=[['p1','Period 1',1,1,8],['p2','Period 2',1,9,16],['xm','Christmas break',1,17,18],['p3','Period 3',1,19,22],['p4','Period 4',2,23,30],['p5','Period 5',2,31,39],['p6','Period 6',2,40,43],['su','Summer break',0,44,53]];
+const KNOWN=[2025,2026,2027,2028,2029];
+function acadStart(y){const s=new Date(y,8,1),g=s.getDay();return add(s,g===0?1:g<=4?1-g:8-g)}
+function acadYear(d){let y=d.getFullYear();if(d<acadStart(y))y--;return y}
+function segOf(m){const y=acadYear(m),sw=Math.round((m-acadStart(y))/(7*DAY))+1,g=SEG.find(x=>sw>=x[3]&&sw<=x[4]);return {y,sw,id:g[0],name:g[1],sem:g[2],free:g[0]==='p5'&&isoWeek(m)===18}}
+function plan(o){
+  const hours=o.ec*28,exact=hours*5/o.hpw,need=Math.ceil(exact-1e-9),hpd=o.hpw/5,intr=o.iw*5+o.id;
+  let s=o.start;const why=s.getDay()%6===0?'weekend':'holiday';while(s.getDay()%6===0||o.off(ymd(s)))s=add(s,1);const moved=s>o.start?why:'';
+  const days=[],off=[];let d=s,n=0,base=null,g=0,idays=0;
+  while(n<need+intr&&g++<8000){
+    if(d.getDay()%6){const k=ymd(d);
+      if(o.off(k)){days.push({d,k,t:'h'});off.push(k)}
+      else if(o.int&&o.int(k)){days.push({d,k,t:'i'});idays++}
+      else{n++;days.push({d,k,t:n<need?'w':n===need?(need-exact>1e-9?'p':'w'):'x'});if(n===need)base=d}}
+    d=add(d,1);
+  }
+  return {hours,weeks:hours/o.hpw,epw:o.hpw/28,hpd,exact,need,intr,idays,start:s,moved,days,off,base,end:days.length?days[days.length-1].d:s,lastH:hours-(need-1)*hpd};
+}
+function weekdays(a,b){let n=0;for(let d=a;d<=b;d=add(d,1))if(d.getDay()%6)n++;return n}
+function inRanges(rs){return k=>rs.some(r=>k>=r[0]&&k<=r[1])}
+function weeksOf(R,hm){
+  const map={};R.days.forEach(x=>map[x.k]=x);
+  let m=add(R.start,-((R.start.getDay()+6)%7));const out=[];
+  while(m<=R.end){const ds=[];for(let i=0;i<5;i++){const d=add(m,i),k=ymd(d),x=map[k];ds.push({d,k,t:x?x.t:'o',h:hm[k]||null})}out.push({m,iso:isoWeek(m),ds});m=add(m,7)}
+  return out;
+}
+/*end-calc*/
+
+const $=id=>document.getElementById(id);
+const nf=(v,dp=2)=>v.toLocaleString('en-GB',{maximumFractionDigits:dp});
+const sd=d=>WD[d.getDay()].slice(0,3)+' '+d.getDate()+' '+MO[d.getMonth()].slice(0,3)+' '+d.getFullYear();
+const ld=d=>WD[d.getDay()]+' '+d.getDate()+' '+MO[d.getMonth()]+' '+d.getFullYear();
+const pl=(n,w)=>nf(n)+' '+w+(n===1?'':'s');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rng=(a,b)=>a.getMonth()===b.getMonth()?a.getDate()+'–'+b.getDate()+' '+MO[b.getMonth()].slice(0,3):a.getDate()+' '+MO[a.getMonth()].slice(0,3)+'–'+b.getDate()+' '+MO[b.getMonth()].slice(0,3);
+const DEF={ec:'36',start:'2027-01-04',hpw:'42',iw:'',id:'',im:'total',ints:[{a:'',b:''}],holMode:false,ov:{}};
+const fresh=()=>({...DEF,ov:{},ints:[{a:'',b:''}]});
+const KEY='pedc-v1',OLD='ec-planner-v1';
+let S=load(),R=null,W=[],HM={},IV=[],B=null;
+
+function load(){
+  try{let v=JSON.parse(localStorage.getItem(KEY));
+    if(!v){v=JSON.parse(localStorage.getItem(OLD));if(v&&v.iw==='1'&&v.id==='2'){v.iw='';v.id=''}}
+    if(v&&typeof v==='object'){const ints=Array.isArray(v.ints)&&v.ints.length?v.ints.map(r=>({a:String((r&&r.a)||''),b:String((r&&r.b)||'')})):[{a:'',b:''}];return {...DEF,...v,im:v.im==='dated'?'dated':'total',ints,ov:{...(v.ov||{})}}}}catch(e){}
+  return fresh();
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function fill(){['ec','start','hpw','iw','id'].forEach(k=>$(k).value=S[k]);$('holMode').checked=!!S.holMode;document.querySelectorAll('input[name=im]').forEach(r=>r.checked=r.value===S.im);mode();rows()}
+function mode(){$('imTotal').hidden=S.im==='dated';$('imDated').hidden=S.im!=='dated'}
+function rows(){$('intRows').innerHTML=S.ints.map((r,i)=>'<li><div class="irh"><b>Interruption '+(i+1)+'</b><button type="button" data-rm="'+i+'" aria-label="Remove interruption '+(i+1)+'">Remove</button></div><div class="two"><label>From<div class="inp"><input type="date" data-i="'+i+'" data-f="a" value="'+esc(r.a)+'"></div></label><label>To<div class="inp"><input type="date" data-i="'+i+'" data-f="b" value="'+esc(r.b)+'"></div></label></div><p class="ic" id="ic'+i+'"></p></li>').join('')}
+const isOff=k=>k in S.ov?S.ov[k]:!!(S.holMode&&HM[k]&&HM[k].c);
+
+function run(){
+  const ec=parseFloat(S.ec),hpw=parseFloat(S.hpw),st=parse(S.start);
+  const dated=S.im==='dated';
+  const iw=dated?0:Math.max(0,Math.floor(+S.iw||0)),id=dated?0:Math.max(0,Math.floor(+S.id||0));
+  IV=[];
+  if(dated)S.ints.forEach((r,i)=>{const a=parse(r.a),b=parse(r.b),el=$('ic'+i);if(!el)return;el.classList.remove('err');
+    if(!a&&!b)el.textContent='';else if(!a||!b)el.textContent='Enter both dates.';
+    else if(b<a){el.textContent='The end date is before the start date.';el.classList.add('err')}
+    else{IV.push([ymd(a),ymd(b)]);el.textContent=pl(weekdays(a,b),'weekday')+' in this period'}});
+  $('hpwHint').textContent=hpw===42?'VU norm: 60 EC over 40 teaching weeks, 1.5 EC per week.':(hpw>0?'Pro rata: '+nf(hpw)+' hours per week is '+nf(hpw/28)+' EC per week.':'');
+  $('norm').hidden=hpw===42;
+  $('intSum').textContent=dated?(IV.length?pl(IV.length,'period'):'None'):(iw||id?pl(iw*5+id,'workday'):'None');
+  const sd0=parse(S.start);$('startHint').hidden=!(sd0&&sd0.getDay()%6===0);if(sd0&&sd0.getDay()%6===0){let m=sd0;while(m.getDay()%6===0)m=add(m,1);$('startHint').textContent=WD[sd0.getDay()]+' is not a workday, so the project starts on '+ld(m)+'.'}
+  let err='';
+  if(!(ec>0))err='Enter the number of credits to plan.';
+  else if(ec>600)err='Enter at most 600 EC.';
+  else if(!st)err='Enter a start date.';
+  else if(!(hpw>=1&&hpw<=80))err='Hours per week must be between 1 and 80.';
+  if(err){R=null;W=[];showErr(err);return}
+  HM=holMap(st.getFullYear()-1,st.getFullYear()+8);
+  R=plan({ec,hpw,iw,id,start:st,off:isOff,int:dated&&IV.length?inRanges(IV):null});
+  B=R.idays?plan({ec,hpw,iw:0,id:0,start:st,off:isOff}):null;
+  if(dated&&IV.length)$('intSum').textContent=pl(IV.length,'period')+', +'+pl(R.idays,'workday');
+  W=weeksOf(R,HM);
+  $('holSum').textContent=R.off.length?pl(R.off.length,'day')+' off':'Counted as workdays';
+  showRes(ec,hpw,iw,id);drawCal();drawTable(ec);drawHol();
+}
+
+function showErr(m){
+  $('endDay').textContent='End date';$('endBig').textContent='';
+  $('sum').innerHTML='<tr><td><p class="msg">'+esc(m)+'</p></td></tr>';$('note').hidden=true;
+  $('years').innerHTML='';$('leg').innerHTML='';$('wk').innerHTML='';$('holList').innerHTML='';$('holSum').textContent='';
+  $('barEnd').textContent=m;$('barDays').textContent='';
+}
+
+function showRes(ec,hpw,iw,id){
+  const e=R.end,part=R.need-R.exact>1e-9;
+  $('endDay').textContent='End date: '+WD[e.getDay()];
+  $('endBig').textContent=e.getDate()+' '+MO[e.getMonth()]+' '+e.getFullYear();
+  const rows=[
+    ['Study load',nf(ec)+' EC × 28 hours',nf(R.hours)+' h'],
+    ['Duration',nf(R.hours)+' h ÷ '+nf(hpw)+' h per week',pl(+R.weeks.toFixed(1),'week')],
+    ['Workdays',nf(R.weeks,1)+' weeks × 5 days'+(part?', last day '+nf(R.lastH,1)+' h':''),nf(R.need)]
+  ];
+  if(R.off.length)rows.push(['Public holidays off',R.off.map(k=>HM[k]?HM[k].n:k).join(', '),'+'+R.off.length]);
+  if(R.intr)rows.push(['Interruption',pl(iw,'week')+' + '+pl(id,'workday'),'+'+R.intr]);
+  if(R.idays)rows.push(['Interruptions',pl(IV.length,'dated period')+', weekdays only','+'+R.idays]);
+  $('sum').innerHTML=rows.map(r=>'<tr><td>'+r.map(esc).join('</td><td>')+'</td></tr>').join('')+
+    '<tr class="tot"><td>Calendar</td><td>'+esc(sd(R.start)+' to '+sd(e))+'</td><td>'+esc(pl(W.length,'week'))+'</td></tr>';
+  const notes=[];
+  if(R.moved==='holiday')notes.push('The start date is a public holiday off, so the project starts on '+ld(R.start)+'.');
+  const mon=d=>add(d,-((d.getDay()+6)%7)),g1=segOf(mon(R.start)),g2=segOf(mon(e)),dn=g=>g.sem?g.name.toLowerCase()+' (semester '+g.sem+')':'the '+g.name,yn=g=>g.y+'–'+(g.y+1);
+  notes.push(g1.y===g2.y?'Starts in '+dn(g1)+' and ends in '+dn(g2)+' of academic year '+yn(g1)+'.':'Starts in '+dn(g1)+' of '+yn(g1)+' and ends in '+dn(g2)+' of '+yn(g2)+'.');
+  if(R.intr&&R.base)notes.push('Without the interruption the end date is '+ld(R.base)+'.');
+  if(B)notes.push('Without the interruptions the end date is '+ld(B.end)+'.');
+  if(IV.length){const all=new Set();IV.forEach(([a,b])=>{for(let d=parse(a),z=parse(b);d<=z;d=add(d,1))if(d.getDay()%6)all.add(ymd(d))});const out=all.size-R.idays;if(out>0)notes.push(pl(out,'interruption weekday')+(out===1?' falls':' fall')+' outside the project or on a public holiday off and '+(out===1?'does':'do')+' not extend it.')}
+  $('note').hidden=!notes.length;$('note').textContent=notes.join(' ');
+  $('barEnd').textContent='Ends '+sd(e);$('barDays').textContent=pl(R.need+R.intr,'workday');
+}
+
+function drawCal(){
+  const map={};R.days.forEach(x=>map[x.k]=x);
+  const sk=ymd(R.start),ek=ymd(R.end),f=Math.round(R.lastH/R.hpd*100);
+  const used=new Set(['w','h']);
+  const tile=m=>{
+    const ds=[0,1,2,3,4].map(i=>{const d=add(m,i),k=ymd(d);return {d,k,t:map[k]?map[k].t:'o',h:HM[k]||null}});
+    const work=ds.some(x=>x.t==='w'||x.t==='p'),mk=ds.some(x=>x.t==='x'||x.t==='i'),fr=segOf(m).free,ni=ds.filter(x=>x.t==='i').length;
+    const st=ds.some(x=>x.k===sk),en=ds.some(x=>x.k===ek);
+    const cnt=ds.filter(x=>'wpx'.includes(x.t)).length;
+    const hn=ds.filter(x=>x.h).map(x=>x.h.n+(x.t==='h'?' (day off)':x.t==='o'?'':' (worked)'));
+    ds.forEach(x=>{if(x.t==='p')used.add('p');if(x.t==='x')used.add('x');if(x.t==='i')used.add('i');if(x.h&&'wpx'.includes(x.t))used.add('hw')});
+    if(fr)used.add('nt');
+    const flag=st&&en?'Start, end':st?'Start':en?'End':'';
+    const ttl='Week '+isoWeek(m)+', '+rng(m,add(m,4))+' '+add(m,4).getFullYear()+(fr?', no teaching':'')+(cnt?': '+pl(cnt,'workday'):'')+(ni?(cnt?', ':': ')+pl(ni,'interruption day'):'')+(hn.length?'. '+hn.join(', '):'');
+    return '<div class="t '+(work?'in':mk?'mk':'out')+(fr?' nt':'')+(st?' st':'')+(en?' en':'')+'" title="'+esc(ttl)+'"><span class="wn">'+isoWeek(m)+'</span><span class="wd">'+(fr?'No teaching':m.getDate()+' '+MO[m.getMonth()].slice(0,3))+'</span>'+(flag?'<span class="fl">'+flag+'</span>':'')+
+      '<span class="sg">'+ds.map(x=>'<i class="s '+x.t+(x.h?' hd':'')+'"'+(x.t==='p'?' style="--f:'+f+'%"':'')+'></i>').join('')+'</span></div>';
+  };
+  let h='';
+  for(let y=acadYear(R.start);y<=acadYear(R.end);y++){
+    const a=acadStart(y),n=Math.round((acadStart(y+1)-a)/(7*DAY));
+    const row=g=>{const ws=[];for(let k=g[3];k<=Math.min(g[4],n);k++)ws.push(add(a,(k-1)*7));
+      return '<div class="pr"><div class="pl"><b>'+g[1]+'</b><small>Weeks '+isoWeek(ws[0])+'–'+isoWeek(ws[ws.length-1])+'</small></div><div class="tl">'+ws.map(tile).join('')+'</div></div>'};
+    const grp=(t,ids)=>'<div class="sem">'+(t?'<h4>'+t+'</h4>':'')+SEG.filter(g=>ids.includes(g[0])).map(row).join('')+'</div>';
+    h+='<div class="yr"><h3>Academic year '+y+'–'+(y+1)+'</h3>'+(KNOWN.includes(y)?'':'<p class="hint">Periods estimated from the pattern of the VU calendars 2025–2026 to 2029–2030.</p>')+
+      grp('Semester 1',['p1','p2','xm','p3'])+grp('Semester 2',['p4','p5','p6'])+grp('',['su'])+'</div>';
+  }
+  $('years').innerHTML=h;
+  const L={w:['w','Planned work'],p:['p','Part day'],x:['x','Make-up for interruption'],i:['x','Interruption'],h:['h','Public holiday'],hw:['hw','Public holiday worked'],nt:['nt','No teaching week (shown only)']};
+  $('leg').innerHTML=['w','p','x','i','h','hw','nt'].filter(k=>used.has(k)).map(k=>'<li><span class="sws '+L[k][0]+'"></span>'+L[k][1]+'</li>').join('')+'<li><span class="sws f">Start</span><span class="sws f">End</span>First and last workday</li><li>Tiles show calendar week numbers</li>';
+}
+
+function drawTable(ec){
+  let cum=0;
+  $('wk').innerHTML=W.map((w,i)=>{
+    let wd=0,hr=0,mk=0,ni=0;const nt=[];
+    w.ds.forEach(x=>{
+      if(x.t==='w'){wd++;hr+=R.hpd}else if(x.t==='p'){wd++;hr+=R.lastH}else if(x.t==='x'){wd++;mk++}else if(x.t==='i')ni++
+      if(x.h&&x.t!=='o')nt.push(x.h.n+(x.t==='h'?' off':' worked'));
+      if(x.k===ymd(R.start))nt.unshift('Start');
+      if(R.base&&R.intr&&x.k===ymd(R.base))nt.push('Planned hours complete');
+      if(x.k===ymd(R.end))nt.push('End');
+    });
+    if(mk)nt.push(pl(mk,'make-up day'));
+    if(ni)nt.push(pl(ni,'interruption day'));
+    cum+=hr;
+    const b=w.ds[4].d;
+    return '<tr'+((mk||ni)&&!hr?' class="xr"':'')+'><td data-l="Week">'+(i+1)+'</td><td class="n" data-l="Calendar week">'+w.iso+'</td><td data-l="Period">'+(()=>{const g=segOf(w.m);return esc(g.name+(g.free?', no teaching':''))})()+'</td><td class="dt" data-l="Dates">'+esc(rng(w.ds[0].d,b)+' '+b.getFullYear())+'</td><td class="n" data-l="Workdays">'+wd+'</td><td class="n" data-l="Hours">'+nf(hr,1)+'</td><td class="n" data-l="Total EC">'+Math.min(ec,cum/28).toLocaleString('en-GB',{minimumFractionDigits:1,maximumFractionDigits:1})+'</td><td data-l="Notes">'+esc(nt.join('; '))+'</td></tr>';
+  }).join('');
+}
+
+function drawHol(){
+  const a=ymd(R.start),b=ymd(R.end);
+  const hs=Object.values(HM).filter(h=>h.k>=a&&h.k<=b).sort((x,y)=>x.k<y.k?-1:1);
+  $('holList').innerHTML=hs.length?hs.map(h=>'<li><label><input type="checkbox" data-k="'+h.k+'"'+(isOff(h.k)?' checked':'')+'><span><b>'+esc(h.n)+'</b> '+esc(sd(h.d))+'</span>'+(h.t?'<small>'+esc(h.t)+'</small>':'')+'</label></li>').join(''):'<li class="hint">No public holidays fall on a workday in this period.</li>';
+}
+
+$('f').addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.k){S.ov[t.dataset.k]=t.checked}
+  else if(t.dataset.f){const r=S.ints[+t.dataset.i];if(r)r[t.dataset.f]=t.value}
+  else if(t.name==='im'){S.im=t.value;mode()}
+  else if(t.id==='holMode'){S.holMode=t.checked;S.ov={}}
+  else if(t.id in S){S[t.id]=t.value}
+  save();run();
+});
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('start').addEventListener('blur',()=>{const d=parse(S.start);if(d&&d.getDay()%6===0){let m=d;while(m.getDay()%6===0)m=add(m,1);S.start=ymd(m);$('start').value=S.start;save();run()}});
+$('norm').addEventListener('click',()=>{S.hpw='42';$('hpw').value='42';save();run()});
+$('addInt').addEventListener('click',()=>{S.ints.push({a:'',b:''});rows();save();run();const q=$('intRows').querySelector('li:last-child input');if(q)q.focus()});
+$('intRows').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;S.ints.splice(+b.dataset.rm,1);if(!S.ints.length)S.ints=[{a:'',b:''}];rows();save();run()});
+$('reset').addEventListener('click',()=>{S=fresh();fill();$('dInt').open=false;$('dHol').open=false;save();run()});
+$('copy').addEventListener('click',async()=>{
+  const btn=$('copy');
+  if(!R){btn.textContent='Nothing to copy';setTimeout(()=>btn.textContent='Copy summary',1800);return}
+  const ec=parseFloat(S.ec),hpw=parseFloat(S.hpw);
+  const lines=['Project End Date Calculator','Credits: '+nf(ec)+' EC ('+nf(R.hours)+' hours)','Hours per week: '+nf(hpw)+' ('+nf(R.epw)+' EC per week)','Start: '+ld(R.start),'Planned: '+pl(+R.weeks.toFixed(1),'week')+', '+pl(R.need,'workday'),'Public holidays off: '+(R.off.length?R.off.map(k=>HM[k].n).join(', '):'none'),'Interruption: '+(R.idays?IV.map(([a,b])=>sd(parse(a))+' to '+sd(parse(b))).join('; ')+' ('+pl(R.idays,'workday')+' counted)':R.intr?pl(R.intr,'workday'):'none'),'End date: '+ld(R.end),$('note').textContent];
+  try{await navigator.clipboard.writeText(lines.join('\n'));btn.textContent='Copied'}catch(e){btn.textContent='Copy blocked by the browser'}
+  setTimeout(()=>btn.textContent='Copy summary',1800);
+});
+const io=new IntersectionObserver(es=>es.forEach(x=>$('bar').classList.toggle('on',!x.isIntersecting&&x.boundingClientRect.top<0)));
+io.observe($('res'));
+if(matchMedia('(max-width:600px)').matches)$('wkd').open=false;
+fill();run();
+}
+</script>
 </body>
 </html>
